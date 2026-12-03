@@ -30,7 +30,7 @@ function stripImportsAndExports(jsCode: string): string {
       continue;
     }
     if (trimmed.length > 0) {
-      cleaned.push(line.trimEnd());
+      cleaned.push(line.replace(/(\S)[ ]{2,}/g, "$1 ").trimEnd());
     }
   }
   return cleaned.join("\n");
@@ -72,99 +72,131 @@ ${assignments}${finalGlobal}
 const docsDir = path.join(rootDir, "docs");
 const jsDir = path.join(docsDir, "js");
 fs.mkdirSync(jsDir, { recursive: true });
-
-const modSp = buildIifeModule(
-  ["src/core/types.ts", "src/core/sanitizer.ts", "src/core/parser.ts"],
-  [],
-  [
-    "SANITIZER_KNOWN_FUNCTIONS",
-    "SANITIZER_CONSTANTS",
-    "splitTopLevelCommas",
-    "sanitizeMathInput",
-    "MathParseError",
-    "tokenizeMath",
-    "parseExpression",
-    "astToString",
-    "astToLatex",
-    "collectVariables"
-  ]
-);
-
-const modEv = buildIifeModule(
-  ["src/core/evaluator.ts", "src/core/linalg.ts"],
-  [],
-  [
-    "evalReal",
-    "evalComplex",
-    "formatComplex",
-    "transposeMatrix",
-    "multiplyMatrices",
-    "rrefMatrix",
-    "determinantMatrix",
-    "inverseMatrix",
-    "linearRegression"
-  ]
-);
-
-const modCas = buildIifeModule(
-  ["src/core/cas.ts"],
-  ["astToString", "collectVariables", "evalReal", "formatComplex"],
-  [
-    "simplifyAst",
-    "differentiate",
-    "integrateSymbolic",
-    "integrateNumeric",
-    "solveEquation",
-    "computeLimit",
-    "taylorSeries"
-  ]
-);
-
-const modAi = buildIifeModule(
-  ["src/ai/graphDiagnostics.ts", "src/ai/stepChecker.ts"],
-  [
-    "sanitizeMathInput",
-    "MathParseError",
-    "astToString",
-    "collectVariables",
-    "parseExpression",
-    "evalComplex",
-    "evalReal",
-    "differentiate",
-    "integrateSymbolic",
-    "solveEquation"
-  ],
-  ["diagnoseExpressionForPlot", "checkSolutionSteps"],
-  true
-);
-
-const outFiles: Array<[string, string]> = [
-  ["core-sp.js", modSp],
-  ["core-ev.js", modEv],
-  ["core-cas.js", modCas],
-  ["core-ai.js", modAi]
-];
-
-for (const [name, content] of outFiles) {
-  fs.writeFileSync(path.join(jsDir, name), content, "utf8");
+for (const oldFile of fs.readdirSync(jsDir)) {
+  if (oldFile.endsWith(".js")) {
+    fs.unlinkSync(path.join(jsDir, oldFile));
+  }
 }
 
-const plotterJs = fs.readFileSync(path.join(rootDir, "src/ui/plotter.js"), "utf8");
-const uiRenderJs = fs.readFileSync(path.join(rootDir, "src/ui/ui-render.js"), "utf8");
-const uiEventsJs = fs.readFileSync(path.join(rootDir, "src/ui/ui-events.js"), "utf8");
+const engineModules: Array<[string, string]> = [
+  [
+    "sanitizer.js",
+    buildIifeModule(
+      ["src/core/sanitizer.ts"],
+      [],
+      ["SANITIZER_KNOWN_FUNCTIONS", "SANITIZER_CONSTANTS", "splitTopLevelCommas", "sanitizeMathInput"]
+    )
+  ],
+  [
+    "parser.js",
+    buildIifeModule(
+      ["src/core/parser.ts"],
+      ["SANITIZER_KNOWN_FUNCTIONS"],
+      ["MathParseError", "tokenizeMath", "parseExpression", "astToString", "astToLatex", "collectVariables"]
+    )
+  ],
+  [
+    "evaluator.js",
+    buildIifeModule(["src/core/evaluator.ts"], [], ["evalReal", "evalComplex", "formatComplex"])
+  ],
+  [
+    "linalg.js",
+    buildIifeModule(
+      ["src/core/linalg.ts"],
+      [],
+      ["transposeMatrix", "multiplyMatrices", "rrefMatrix", "determinantMatrix", "inverseMatrix", "linearRegression"]
+    )
+  ],
+  [
+    "cas-diff.js",
+    buildIifeModule(
+      ["src/core/cas-diff.ts"],
+      ["astToString", "collectVariables"],
+      ["numNode", "binNode", "unNode", "callNode", "astEquals", "isCleanNumber", "hasVariable", "simplifyAst", "differentiate"]
+    )
+  ],
+  [
+    "cas-int.js",
+    buildIifeModule(
+      ["src/core/cas-int.ts"],
+      ["astToString", "evalReal", "binNode", "callNode", "hasVariable", "numNode", "simplifyAst", "unNode"],
+      ["extractLinear", "integrateSymbolic", "integrateNumeric"]
+    )
+  ],
+  [
+    "cas-solve.js",
+    buildIifeModule(
+      ["src/core/cas-solve.ts"],
+      ["astToString", "evalReal", "formatComplex", "binNode", "differentiate", "hasVariable", "isCleanNumber", "numNode", "simplifyAst"],
+      ["solveEquation", "computeLimit", "taylorSeries"]
+    )
+  ],
+  [
+    "graphDiagnostics.js",
+    buildIifeModule(
+      ["src/ai/graphDiagnostics.ts"],
+      ["sanitizeMathInput", "MathParseError", "astToString", "collectVariables", "parseExpression", "evalComplex", "evalReal"],
+      ["diagnoseExpressionForPlot"]
+    )
+  ],
+  [
+    "stepHelpers.js",
+    buildIifeModule(
+      ["src/ai/stepHelpers.ts"],
+      ["sanitizeMathInput", "MathParseError", "astToString", "parseExpression", "evalReal", "solveEquation"],
+      ["SAMPLE_XS", "cleanStepPrefix", "compareExprsNumerically", "diagnoseAlgebraicMisconception", "checkAlgebraSteps"]
+    )
+  ],
+  [
+    "stepChecker.js",
+    buildIifeModule(
+      ["src/ai/stepChecker.ts"],
+      [
+        "sanitizeMathInput",
+        "MathParseError",
+        "astToString",
+        "parseExpression",
+        "evalReal",
+        "differentiate",
+        "integrateSymbolic",
+        "SAMPLE_XS",
+        "cleanStepPrefix",
+        "compareExprsNumerically",
+        "checkAlgebraSteps"
+      ],
+      ["checkSolutionSteps"],
+      true
+    )
+  ]
+];
+
+const uiFileNames = ["plotter-core.js", "plotter.js", "ui-state.js", "ui-plot-panel.js", "ui-panels.js", "ui-events.js"];
+const maxBytes = 16000;
+
+for (const [name, content] of engineModules) {
+  const bytes = Buffer.byteLength(content, "utf8");
+  assert.ok(bytes <= maxBytes, `docs/js/${name} exceeds ${maxBytes} bytes (${bytes})`);
+  fs.writeFileSync(path.join(jsDir, name), content, "utf8");
+  console.log(`docs/js/${name}: ${bytes} bytes`);
+}
+
+for (const uiName of uiFileNames) {
+  const code = fs.readFileSync(path.join(rootDir, "src/ui", uiName), "utf8");
+  new Function(code);
+  const bytes = Buffer.byteLength(code, "utf8");
+  assert.ok(bytes <= maxBytes, `docs/js/${uiName} exceeds ${maxBytes} bytes (${bytes})`);
+  fs.writeFileSync(path.join(jsDir, uiName), code, "utf8");
+  console.log(`docs/js/${uiName}: ${bytes} bytes`);
+}
+
 const indexHtml = fs.readFileSync(path.join(rootDir, "src/ui/template.html"), "utf8");
-
-fs.writeFileSync(path.join(jsDir, "plotter.js"), plotterJs, "utf8");
-fs.writeFileSync(path.join(jsDir, "ui-render.js"), uiRenderJs, "utf8");
-fs.writeFileSync(path.join(jsDir, "ui-events.js"), uiEventsJs, "utf8");
+const htmlBytes = Buffer.byteLength(indexHtml, "utf8");
+assert.ok(htmlBytes <= maxBytes, `docs/index.html exceeds ${maxBytes} bytes (${htmlBytes})`);
 fs.writeFileSync(path.join(docsDir, "index.html"), indexHtml, "utf8");
-
-new Function(plotterJs);
-new Function(uiRenderJs);
-new Function(uiEventsJs);
+console.log(`docs/index.html: ${htmlBytes} bytes`);
 
 const ctx = vm.createContext({});
-for (const [, content] of outFiles) {
+for (const [, content] of engineModules) {
   vm.runInContext(content, ctx);
 }
 const E = (ctx as { CalcAIEngine?: Record<string, (...args: unknown[]) => unknown> }).CalcAIEngine;
@@ -176,11 +208,3 @@ assert.ok((E.diagnoseExpressionForPlot("sqrt(-x^2 - 1)", vp) as Array<{ code: st
 assert.equal((E.checkSolutionSteps("algebra", "(x + 3)^2", "x^2 + 9") as { allValid: boolean }).allValid, false);
 assert.equal((E.checkSolutionSteps("derivative", "sin(2*x)", "cos(2*x)") as { allValid: boolean }).allValid, false);
 assert.equal((E.checkSolutionSteps("integral", "cos(3*x)", "sin(3*x)/3 + C") as { allValid: boolean }).allValid, true);
-
-for (const [name, content] of outFiles) {
-  console.log(`docs/js/${name}: ${Buffer.byteLength(content, "utf8")} bytes`);
-}
-console.log(`docs/js/plotter.js: ${Buffer.byteLength(plotterJs, "utf8")} bytes`);
-console.log(`docs/js/ui-render.js: ${Buffer.byteLength(uiRenderJs, "utf8")} bytes`);
-console.log(`docs/js/ui-events.js: ${Buffer.byteLength(uiEventsJs, "utf8")} bytes`);
-console.log(`docs/index.html: ${Buffer.byteLength(indexHtml, "utf8")} bytes`);
