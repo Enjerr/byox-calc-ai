@@ -1,0 +1,10 @@
+{
+  "name": "byox-calc-ai",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "CalcAI Studio: neuro-symbolic scientific calculator, 2D/3D plotter, step checker, and graph diagnostics",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "build": "node scripts/build-web.ts"
+  }
+}
