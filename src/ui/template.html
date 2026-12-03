@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CalcAI Studio — Calculadora Científica CAS, Gráficas 2D/3D e IA Verificadora</title>
+<style>
+  :root {
+    --background:#070b14; --card:#0f172a; --surface-2:#162038; --border:#233252; --card-border:#233252;
+    --foreground:#e2e8f0; --muted-foreground:#94a3b8; --primary:#38bdf8; --success:#34d399; --warning:#fbbf24; --error:#f87171;
+    --chart-1:#38bdf8; --chart-2:#34d399; --chart-3:#f472b6; --chart-4:#fbbf24; --chart-5:#a78bfa; --chart-6:#fb7185;
+  }
+  [data-theme="light"] {
+    --background:#f8fafc; --card:#ffffff; --surface-2:#f1f5f9; --border:#cbd5e1; --card-border:#cbd5e1;
+    --foreground:#0f172a; --muted-foreground:#475569; --primary:#0284c7; --success:#059669; --warning:#d97706; --error:#dc2626;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--background); color: var(--foreground); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; font-size: 14px; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .shell { display: flex; flex-direction: column; min-height: 100vh; padding: 12px; gap: 10px; max-width: 1440px; margin: 0 auto; }
+  .topbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--success); font-weight: 700; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .btn { border: 1px solid var(--border); background: var(--surface-2); color: var(--foreground); padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--primary); }
+  .btn-primary { background: var(--primary); color: #06101c; border-color: transparent; }
+  select, input[type="text"], input[type="password"], input[type="number"], textarea { background: var(--background); color: var(--foreground); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12px; }
+  .workspace { display: grid; grid-template-columns: minmax(340px, 440px) 1fr; gap: 12px; flex: 1; min-height: 620px; }
+  @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px; background: var(--background); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+  .left-tab-btn {
+    border: none; padding: 7px 6px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer;
+    background: transparent; color: var(--muted-foreground);
+  }
+  .tab-scroll { flex: 1; overflow-y: auto; padding-right: 2px; }
+  .keypad {
+    display: none; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0;
+  }
+  .keypad button {
+    padding: 6px 4px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--foreground); font-family: ui-monospace, monospace; font-size: 12px; cursor: pointer;
+  }
+  .keypad button:hover { border-color: var(--primary); }
+  .canvas-panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    display: flex; flex-direction: column; gap: 8px; min-height: 540px;
+  }
+  .canvas-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+  .canvas-wrap { position: relative; flex: 1; min-height: 460px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+  #graph-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  #graph-canvas:active { cursor: grabbing; }
+  .chat-box { display: flex; flex-direction: column; height: 340px; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span>CalcAI Studio</span>
+      <span class="pill">CAS + IA Diagnóstico</span>
+    </div>
+    <div class="controls">
+      <select id="preset-select" title="Ejemplos rápidos">
+        <option value="classic">Clásica: Cúbica + 2sen x</option>
+        <option value="out_x">⚠️ Fallo gráfica: sqrt(x - 50)</option>
+        <option value="complex_only">⚠️ Fallo gráfica: sqrt(-x^2 - 1)</option>
+        <option value="missing_params">⚠️ Fallo gráfica: a*x^2 + b*x + c</option>
+        <option value="impossible_implicit">⚠️ Fallo gráfica: x^2 + y^2 = -4</option>
+        <option value="asymptote">⚠️ Asíntota: 1/(x - 2)</option>
+        <option value="implicit_lemniscate">Implícita: Lemniscata</option>
+        <option value="polar_rose">Polar: Rosa 4 pétalos</option>
+        <option value="parametric">Paramétrica: Lissajous</option>
+        <option value="surface3d">Superficie 3D: z = sin(r)/r</option>
+      </select>
+      <button type="button" class="btn" id="angle-btn">RAD</button>
+      <button type="button" class="btn view-btn" data-view="2d">2D</button>
+      <button type="button" class="btn view-btn" data-view="3d">3D</button>
+      <button type="button" class="btn view-btn" data-view="complex">ℂ Complejo</button>
+      <button type="button" class="btn" id="theme-toggle-btn">Tema</button>
+      <button type="button" class="btn" id="settings-btn">IA API (Opc.)</button>
+    </div>
+  </header>
+
+  <div id="settings-drawer" class="topbar" style="display:none;">
+    <div style="font-size:12px;">
+      <strong>Motor local 100% offline incluido.</strong> Opcionalmente añade tu clave Gemini u OpenAI (solo se guarda en tu navegador):
+    </div>
+    <div class="controls">
+      <select id="set-provider">
+        <option value="local">Solo Motor Neuro-Simbólico Local</option>
+        <option value="gemini">Local + Gemini 2.5 Flash (BYOK)</option>
+        <option value="openai">Local + OpenAI gpt-4o-mini (BYOK)</option>
+      </select>
+      <input id="set-key" type="password" placeholder="Tu API Key (opcional)" style="width:200px;" />
+      <button type="button" class="btn btn-primary" id="save-settings-btn">Guardar</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <section class="panel">
+      <div class="tabs">
+        <button type="button" class="left-tab-btn" data-tab="plot">Gráficas</button>
+        <button type="button" class="left-tab-btn" data-tab="steps">¿Qué hice mal?</button>
+        <button type="button" class="left-tab-btn" data-tab="cas">CAS & Matrices</button>
+        <button type="button" class="left-tab-btn" data-tab="ai">Tutor IA</button>
+      </div>
+
+      <div class="tab-scroll">
+        <div class="tab-pane" data-pane="plot">
+          <div id="curves-list"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <button type="button" class="btn btn-primary" id="add-curve-btn">+ Expresión</button>
+            <button type="button" class="btn" id="toggle-keypad-btn">⌨ Teclado</button>
+            <button type="button" class="btn" id="toggle-table-btn">▦ Tabla</button>
+          </div>
+          <div id="keypad-grid" class="keypad">
+            <button type="button" data-ins="sqrt(">√</button>
+            <button type="button" data-ins="^2">x²</button>
+            <button type="button" data-ins="^">xⁿ</button>
+            <button type="button" data-ins="pi">π</button>
+            <button type="button" data-ins="e">e</button>
+            <button type="button" data-ins="abs(">|x|</button>
+            <button type="button" data-ins="theta">θ</button>
+            <button type="button" data-ins="sin(">sin</button>
+            <button type="button" data-ins="cos(">cos</button>
+            <button type="button" data-ins="tan(">tan</button>
+            <button type="button" data-ins="ln(">ln</button>
+            <button type="button" data-ins="log(">log</button>
+            <button type="button" data-ins="exp(">exp</button>
+            <button type="button" data-ins="=">=</button>
+          </div>
+          <div id="sliders-box"></div>
+          <div style="font-size:12px;font-weight:700;margin:8px 0 6px;color:var(--muted-foreground);">DIAGNÓSTICO IA DE LA GRÁFICA</div>
+          <div id="diag-panel"></div>
+          <div id="table-box"></div>
+        </div>
+
+        <div class="tab-pane" data-pane="steps" style="display:none;">
+          <div style="font-size:12px;color:var(--muted-foreground);margin-bottom:6px;">Casos típicos con errores (clic para probar):</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">
+            <button type="button" class="btn step-preset-btn" data-sp="freshman">(x+3)² → x²+9</button>
+            <button type="button" class="btn step-preset-btn" data-sp="lost_root">x²=9 → x=3</button>
+            <button type="button" class="btn step-preset-btn" data-sp="sign_error">2x+4=10 → 2x=14</button>
+            <button type="button" class="btn step-preset-btn" data-sp="chain_rule">d/dx sin(2x)</button>
+            <button type="button" class="btn step-preset-btn" data-sp="integral_factor">∫ cos(3x)dx</button>
+          </div>
+          <label style="font-size:12px;color:var(--muted-foreground);">Tipo de verificación</label>
+          <select id="step-mode" style="width:100%;margin:4px 0 8px;">
+            <option value="algebra">Álgebra / Despeje de ecuación</option>
+            <option value="derivative">Derivada d/dx</option>
+            <option value="integral">Integral indefinida ∫ dx</option>
+          </select>
+          <label style="font-size:12px;color:var(--muted-foreground);">Problema o expresión inicial</label>
+          <input id="step-problem" type="text" value="(x + 3)^2" style="width:100%;margin:4px 0 8px;font-family:ui-monospace,monospace;" />
+          <label style="font-size:12px;color:var(--muted-foreground);">Tus pasos o respuesta (uno por línea)</label>
+          <textarea id="step-lines" rows="4" style="width:100%;margin:4px 0 8px;font-family:ui-monospace,monospace;">x^2 + 9</textarea>
+          <button type="button" class="btn btn-primary" id="step-check-btn" style="width:100%;margin-bottom:10px;">Analizar pasos con IA</button>
+          <div id="step-results"></div>
+        </div>
+
+        <div class="tab-pane" data-pane="cas" style="display:none;">
+          <label style="font-size:12px;color:var(--muted-foreground);">Expresión o ecuación</label>
+          <input id="cas-input" type="text" value="x^2 * sin(x)" style="width:100%;margin:4px 0 8px;font-family:ui-monospace,monospace;" />
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;">
+            <div><label style="font-size:11px;color:var(--muted-foreground);">a / x₀</label><input id="cas-a" type="number" value="0" step="0.5" style="width:100%;" /></div>
+            <div><label style="font-size:11px;color:var(--muted-foreground);">b</label><input id="cas-b" type="number" value="3" step="0.5" style="width:100%;" /></div>
+            <div><label style="font-size:11px;color:var(--muted-foreground);">Lím x→</label><input id="cas-lim-target" type="text" value="0" style="width:100%;" /></div>
+            <div><label style="font-size:11px;color:var(--muted-foreground);">Orden</label><input id="cas-taylor-order" type="number" value="4" min="1" max="8" style="width:100%;" /></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            <button type="button" class="btn btn-primary cas-op-btn" data-op="diff">Derivar d/dx</button>
+            <button type="button" class="btn cas-op-btn" data-op="int">Integrar ∫</button>
+            <button type="button" class="btn cas-op-btn" data-op="solve">Resolver = 0</button>
+            <button type="button" class="btn cas-op-btn" data-op="limit">Límite</button>
+            <button type="button" class="btn cas-op-btn" data-op="taylor">Taylor</button>
+          </div>
+          <div id="cas-output" style="padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--background);font-size:12px;min-height:48px;margin-bottom:12px;">Pulsa una operación CAS arriba.</div>
+
+          <div style="font-size:12px;font-weight:700;margin-bottom:4px;color:var(--muted-foreground);">MATRICES Y REGRESIÓN LINEAL (JSON)</div>
+          <textarea id="matrix-input" rows="3" style="width:100%;margin-bottom:6px;font-family:ui-monospace,monospace;">[[2, 1, 5], [5, 3, 13]]</textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+            <button type="button" class="btn mat-op-btn" data-mop="rref">Gauss-Jordan RREF</button>
+            <button type="button" class="btn mat-op-btn" data-mop="det">Det</button>
+            <button type="button" class="btn mat-op-btn" data-mop="inv">Inversa</button>
+            <button type="button" class="btn mat-op-btn" data-mop="trans">Transpuesta</button>
+            <button type="button" class="btn mat-op-btn" data-mop="linreg">Regresión Lineal</button>
+          </div>
+          <div id="matrix-output" style="padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--background);font-size:12px;min-height:40px;">Para Det/Inversa usa matriz cuadrada ej. <code>[[2,1],[5,3]]</code>; para regresión usa puntos <code>[[1,3],[2,5],[3,7]]</code>.</div>
+        </div>
+
+        <div class="tab-pane" data-pane="ai" style="display:none;">
+          <div id="chat-log" class="chat-box"></div>
+          <div style="display:flex;gap:6px;">
+            <input id="chat-input" type="text" placeholder="Ej: ¿Por qué no se ve la gráfica? / deriva x^2*sin(x)" style="flex:1;" />
+            <button type="button" class="btn btn-primary" id="chat-send-btn">Enviar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="canvas-panel">
+      <div class="canvas-toolbar">
+        <div class="controls">
+          <button type="button" class="btn" id="zoom-in-btn">+</button>
+          <button type="button" class="btn" id="zoom-out-btn">−</button>
+          <button type="button" class="btn" id="reset-vp-btn">Reset Vista</button>
+          <button type="button" class="btn" id="kp-btn">Raíces/Extremos</button>
+          <button type="button" class="btn" id="tan-btn">Tangente</button>
+          <button type="button" class="btn" id="export-png-btn">PNG</button>
+        </div>
+        <div id="cursor-readout" style="font-family:ui-monospace,monospace;font-size:12px;color:var(--muted-foreground);">Arrastra para mover · Rueda para zoom</div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="graph-canvas"></canvas>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="./js/sanitizer.js"></script>
+<script src="./js/parser.js"></script>
+<script src="./js/evaluator.js"></script>
+<script src="./js/linalg.js"></script>
+<script src="./js/cas-diff.js"></script>
+<script src="./js/cas-int.js"></script>
+<script src="./js/cas-solve.js"></script>
+<script src="./js/graphDiagnostics.js"></script>
+<script src="./js/stepHelpers.js"></script>
+<script src="./js/stepChecker.js"></script>
+<script src="./js/plotter-core.js"></script>
+<script src="./js/plotter.js"></script>
+<script src="./js/ui-state.js"></script>
+<script src="./js/ui-plot-panel.js"></script>
+<script src="./js/ui-panels.js"></script>
+<script src="./js/ui-events.js"></script>
+</body>
+</html>
